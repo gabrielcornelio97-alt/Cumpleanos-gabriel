@@ -1,0 +1,902 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Lobby — Gabriel Cornelio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+        body {
+            font-family: 'Rajdhani', sans-serif;
+            background-color: #050505;
+            color: #e2e8f0;
+            overflow-y: auto;
+            user-select: none;
+        }
+
+        /* ── BOOT SCREEN ── */
+        #boot-screen {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            z-index: 999;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            transition: opacity 0.6s ease;
+        }
+        #boot-screen.fade-out { opacity: 0; pointer-events: none; }
+        .boot-line {
+            font-family: 'Courier New', monospace;
+            font-size: 0.8rem;
+            color: #22d3ee;
+            opacity: 0;
+            transform: translateX(-8px);
+            transition: opacity 0.3s, transform 0.3s;
+            letter-spacing: 0.08em;
+            width: 340px;
+        }
+        .boot-line.visible { opacity: 1; transform: translateX(0); }
+        .boot-line.ok::after  { content: ' [OK]'; color: #4ade80; }
+        .boot-line.hi { color: #eab308; font-size: 0.95rem; font-weight: bold; }
+        .boot-bar { width: 340px; height: 2px; background: #111; border: 1px solid #222; overflow: hidden; margin-top: 0.75rem; }
+        .boot-bar-fill { height: 100%; background: #22d3ee; width: 0%; transition: width 2.4s linear; box-shadow: 0 0 8px #22d3ee; }
+
+        /* ── BACKGROUND ── */
+        .bg-armory {
+            position: fixed; inset: 0; z-index: -2;
+            background:
+                radial-gradient(circle at 50% 50%, rgba(30,41,59,0.4) 0%, rgba(5,5,5,1) 80%),
+                linear-gradient(0deg, rgba(0,0,0,0.8) 0%, transparent 40%, transparent 60%, rgba(0,0,0,0.8) 100%);
+        }
+        #particles-canvas { position: fixed; inset: 0; z-index: -1; opacity: 0.18; pointer-events: none; }
+
+        /* ── SCANLINES ── */
+        .scanlines {
+            position: fixed; inset: 0; pointer-events: none; z-index: 50; opacity: 0.35;
+            background:
+                linear-gradient(rgba(18,16,16,0) 50%, rgba(0,0,0,0.25) 50%),
+                linear-gradient(90deg, rgba(255,0,0,0.06), rgba(0,255,0,0.02), rgba(0,0,255,0.06));
+            background-size: 100% 4px, 3px 100%;
+        }
+
+        /* ── GLITCH ── */
+        .glitch { position: relative; }
+        .glitch::before, .glitch::after {
+            content: attr(data-text);
+            position: absolute; inset: 0;
+            -webkit-text-stroke: inherit;
+        }
+        .glitch::before { animation: g1 5s infinite; color: #ff0055; -webkit-text-stroke-color: #ff0055; }
+        .glitch::after  { animation: g2 5s infinite; color: #00ffff; -webkit-text-stroke-color: #00ffff; }
+        @keyframes g1 {
+            0%,84%,100% { clip-path: none; transform: none; opacity: 0; }
+            86% { clip-path: inset(10% 0 80% 0); transform: translate(-4px,0); opacity: 1; }
+            88% { clip-path: inset(60% 0 20% 0); transform: translate(4px,0); opacity: 1; }
+            90% { opacity: 0; }
+        }
+        @keyframes g2 {
+            0%,87%,100% { clip-path: none; transform: none; opacity: 0; }
+            89% { clip-path: inset(70% 0 5% 0); transform: translate(3px,0); opacity: 1; }
+            91% { clip-path: inset(20% 0 60% 0); transform: translate(-3px,0); opacity: 1; }
+            93% { opacity: 0; }
+        }
+
+        /* ── HUD PANELS ── */
+        .hud-panel {
+            background: rgba(15,23,42,0.6);
+            backdrop-filter: blur(8px);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .hud-enter { opacity: 0; transform: translateY(10px); }
+        .hud-enter.visible { animation: hud-in 0.45s ease forwards; }
+        @keyframes hud-in { to { opacity: 1; transform: translateY(0); } }
+
+        /* ── COUNTDOWN ── */
+        .cd-block {
+            background: rgba(0,0,0,0.5);
+            border: 1px solid rgba(255,255,255,0.08);
+            padding: 0.2rem 0.5rem;
+            min-width: 42px;
+            text-align: center;
+        }
+
+        /* ── START BUTTON ── */
+        .start-btn {
+            background: radial-gradient(circle at center, #06b6d4 0%, #0891b2 100%);
+            box-shadow: 0 0 20px rgba(6,182,212,0.4);
+            transition: all 0.2s ease;
+            animation: btn-pulse 2.5s ease-in-out infinite;
+        }
+        .start-btn:hover {
+            box-shadow: 0 0 40px rgba(6,182,212,0.9);
+            transform: scale(1.02);
+            background: radial-gradient(circle at center, #22d3ee 0%, #06b6d4 100%);
+            animation: none;
+        }
+        @keyframes btn-pulse {
+            0%,100% { box-shadow: 0 0 20px rgba(6,182,212,0.4); }
+            50%      { box-shadow: 0 0 38px rgba(6,182,212,0.75); }
+        }
+
+        /* ── MODE CARDS ── */
+        .mode-card {
+            position: relative; background-color: #1e293b; overflow: hidden;
+            border: 1px solid rgba(255,255,255,0.15);
+            transition: all 0.3s ease; cursor: pointer;
+        }
+        .mode-card:hover { border-color: #eab308; transform: translateY(-6px); box-shadow: 0 10px 30px rgba(234,179,8,0.2); }
+        .mode-card::after {
+            content: ''; position: absolute; inset: 0;
+            background: linear-gradient(to bottom, transparent 40%, rgba(0,0,0,0.9) 100%);
+        }
+        .mode-card-content { position: absolute; bottom: 0; left: 0; width: 100%; z-index: 10; padding: 0.5rem; }
+
+        /* ── MODALS ── */
+        .modal { display: none; position: fixed; inset: 0; background: rgba(0,0,0,0.85); backdrop-filter: blur(10px); z-index: 100; align-items: center; justify-content: center; }
+        .modal.active { display: flex; }
+        .modal-box { animation: modal-in 0.22s ease; }
+        @keyframes modal-in { from { opacity: 0; transform: scale(0.95) translateY(8px); } to { opacity: 1; transform: scale(1) translateY(0); } }
+
+        /* ── MINIGAME ── */
+        #game-area { cursor: crosshair; touch-action: none; }
+        .target {
+            position: absolute; width: 44px; height: 44px; border-radius: 50%; cursor: crosshair;
+            background: radial-gradient(circle, #ef4444 20%, transparent 20%, transparent 40%, #ef4444 40%, #ef4444 60%, transparent 60%, transparent 80%, #ef4444 80%);
+            box-shadow: 0 0 12px rgba(239,68,68,0.8);
+            animation: target-pop 0.15s ease;
+        }
+        @keyframes target-pop { from { transform: scale(0); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        .hit-flash {
+            position: absolute; border-radius: 50%;
+            background: rgba(239,68,68,0.5); width: 60px; height: 60px;
+            transform: translate(-50%, -50%) scale(0);
+            animation: hit-ripple 0.4s ease-out forwards; pointer-events: none;
+        }
+        @keyframes hit-ripple { to { transform: translate(-50%, -50%) scale(2.2); opacity: 0; } }
+
+        /* ── MISC ── */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: rgba(0,0,0,0.2); }
+        ::-webkit-scrollbar-thumb { background: #475569; }
+    </style>
+</head>
+<body class="text-gray-300 relative">
+
+    <!-- BOOT SCREEN -->
+    <div id="boot-screen">
+        <div id="boot-lines" class="flex flex-col gap-2"></div>
+        <div class="boot-bar"><div id="boot-bar-fill" class="boot-bar-fill"></div></div>
+        <div class="text-[10px] text-gray-700 mt-4 tracking-widest font-mono">PROTOCOLO v25.06 // GABRIEL CORNELIO</div>
+    </div>
+
+    <!-- FONDO -->
+    <div class="bg-armory"></div>
+    <canvas id="particles-canvas"></canvas>
+    <div class="scanlines"></div>
+
+    <!-- NAV -->
+    <nav class="w-full flex items-center justify-between px-6 py-2 border-b border-gray-700/50 bg-black/40 backdrop-blur-sm z-10 relative">
+        <div class="flex items-center space-x-6">
+            <div class="flex items-center gap-3">
+                <!-- Emblema táctico -->
+                <svg width="48" height="48" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg" class="flex-shrink-0">
+                    <defs>
+                        <filter id="logo-glow" x="-30%" y="-30%" width="160%" height="160%">
+                            <feGaussianBlur stdDeviation="1.2" result="blur"/>
+                            <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+                        </filter>
+                    </defs>
+                    <!-- Corchetes esquina — frame táctico -->
+                    <path d="M4 15 L4 4 L15 4"  stroke="#22d3ee" stroke-width="2"   fill="none" filter="url(#logo-glow)"/>
+                    <path d="M35 4 L46 4 L46 15" stroke="#22d3ee" stroke-width="2"   fill="none" filter="url(#logo-glow)"/>
+                    <path d="M4 35 L4 46 L15 46" stroke="#22d3ee" stroke-width="2"   fill="none" filter="url(#logo-glow)"/>
+                    <path d="M35 46 L46 46 L46 35" stroke="#22d3ee" stroke-width="2" fill="none" filter="url(#logo-glow)"/>
+                    <!-- Anillo exterior tenue -->
+                    <circle cx="25" cy="25" r="15" stroke="#22d3ee" stroke-width="0.6" opacity="0.25"/>
+                    <!-- Brazos del crosshair -->
+                    <line x1="25" y1="4"  x2="25" y2="18" stroke="#22d3ee" stroke-width="1.5" filter="url(#logo-glow)"/>
+                    <line x1="25" y1="32" x2="25" y2="46" stroke="#22d3ee" stroke-width="1.5" filter="url(#logo-glow)"/>
+                    <line x1="4"  y1="25" x2="18" y2="25" stroke="#22d3ee" stroke-width="1.5" filter="url(#logo-glow)"/>
+                    <line x1="32" y1="25" x2="46" y2="25" stroke="#22d3ee" stroke-width="1.5" filter="url(#logo-glow)"/>
+                    <!-- Marcas interiores -->
+                    <line x1="25" y1="20" x2="25" y2="22" stroke="#22d3ee" stroke-width="2.5"/>
+                    <line x1="25" y1="28" x2="25" y2="30" stroke="#22d3ee" stroke-width="2.5"/>
+                    <line x1="20" y1="25" x2="22" y2="25" stroke="#22d3ee" stroke-width="2.5"/>
+                    <line x1="28" y1="25" x2="30" y2="25" stroke="#22d3ee" stroke-width="2.5"/>
+                    <!-- Centro -->
+                    <circle cx="25" cy="25" r="3.5" fill="rgba(34,211,238,0.2)"/>
+                    <circle cx="25" cy="25" r="1.8" fill="#22d3ee" filter="url(#logo-glow)"/>
+                </svg>
+                <!-- Texto -->
+                <div class="flex flex-col leading-none">
+                    <div class="flex items-center gap-2">
+                        <span class="text-white font-bold text-2xl tracking-[0.1em] uppercase">PAINTBALL</span>
+                        <span class="hidden sm:inline text-[9px] text-gray-500 font-bold tracking-widest border border-gray-700 px-1.5 py-0.5">ESCOBAR</span>
+                    </div>
+                    <div class="flex items-center gap-1.5 mt-1">
+                        <span class="w-4 h-px bg-cyan-500 opacity-50 block"></span>
+                        <span class="text-cyan-400 text-[10px] font-bold tracking-[0.18em]">OPERACIÓN CUMPLEAÑOS</span>
+                        <span class="w-4 h-px bg-cyan-500 opacity-50 block"></span>
+                    </div>
+                </div>
+            </div>
+            <div class="hidden md:flex space-x-1 pl-8 text-sm font-bold tracking-wider">
+                <button class="px-4 py-2 text-white border-b-2 border-yellow-500 bg-white/5">LOBBY</button>
+                <button class="px-4 py-2 text-gray-400 hover:text-white transition-colors" onclick="openModal('minigame-modal')">ENTRENAMIENTO</button>
+                <button class="px-4 py-2 text-gray-400 hover:text-white transition-colors" onclick="openModal('reglas-modal')">REGLAMENTO</button>
+            </div>
+        </div>
+        <div class="flex items-center space-x-3">
+            <!-- Countdown -->
+            <div id="countdown-widget" class="hidden lg:flex items-center gap-1 mr-2">
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-days"  class="text-cyan-400 text-base font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest">DÍAS</span>
+                </div>
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-hours" class="text-white text-base font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest">HRS</span>
+                </div>
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-mins"  class="text-white text-base font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest">MIN</span>
+                </div>
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-secs"  class="text-yellow-400 text-base font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest">SEG</span>
+                </div>
+            </div>
+            <div class="hidden sm:flex flex-col items-end mr-1">
+                <span class="text-xs text-gray-400 font-bold tracking-widest">COMANDANTE</span>
+                <span class="text-white text-sm font-bold">GABRIEL CORNELIO</span>
+            </div>
+            <div class="flex items-center bg-gray-800/80 rounded px-3 py-1 border border-gray-600">
+                <span class="text-xs text-gray-400 mr-2">NIVEL</span>
+                <span class="text-white font-bold">29</span>
+                <div class="ml-2 w-4 h-4 bg-yellow-500 rounded-sm"></div>
+            </div>
+        </div>
+    </nav>
+
+    <!-- MAIN -->
+    <main class="w-full min-h-[calc(100vh-60px)] flex flex-col justify-between p-6 pb-10 relative z-10">
+
+        <!-- HERO MOBILE/TABLET -->
+        <div class="lg:hidden text-center py-8 mb-5 border-b border-gray-800/60">
+            <div class="text-xs text-cyan-400 tracking-[0.4em] font-bold mb-4">TE INVITA A SU CUMPLEAÑOS</div>
+
+            <!-- Glitch CUMPLEAÑOS -->
+            <div class="text-5xl sm:text-6xl font-bold tracking-tighter text-transparent glitch"
+                 style="-webkit-text-stroke: 2px rgba(255,255,255,0.2)"
+                 data-text="CUMPLEAÑOS">CUMPLEAÑOS</div>
+
+            <!-- Nombre -->
+            <div class="mt-4 text-2xl sm:text-3xl font-bold text-yellow-400 tracking-widest">GABRIEL CORNELIO</div>
+            <div class="mt-1 text-xs text-gray-600 tracking-[0.35em] font-bold">AÑO 29 // OPERACIÓN PAINTBALL</div>
+
+            <!-- Countdown mobile -->
+            <div class="flex items-center justify-center gap-2 mt-5">
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-days-m"  class="text-cyan-400 text-2xl font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest mt-1">DÍAS</span>
+                </div>
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-hours-m" class="text-white text-2xl font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest mt-1">HRS</span>
+                </div>
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-mins-m"  class="text-white text-2xl font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest mt-1">MIN</span>
+                </div>
+                <div class="flex flex-col items-center cd-block">
+                    <span id="cd-secs-m"  class="text-yellow-400 text-2xl font-bold leading-none">--</span>
+                    <span class="text-gray-600 text-[9px] tracking-widest mt-1">SEG</span>
+                </div>
+            </div>
+
+            <!-- Botón juego -->
+            <button onclick="openModal('minigame-modal')" class="mt-6 bg-gray-800 hover:bg-gray-700 text-red-400 text-xs font-bold py-2 px-6 border border-red-500/50 tracking-widest transition">
+                🎯 CAMPO DE TIRO
+            </button>
+        </div>
+
+        <div class="flex justify-between items-start h-full">
+
+            <!-- PANEL IZQUIERDO -->
+            <div class="w-full md:w-80 flex flex-col space-y-4">
+                <div class="flex justify-between text-xs font-bold tracking-widest text-gray-400 border-b border-gray-700 pb-1 mb-2">
+                    <span>MISIÓN PRINCIPAL</span>
+                    <span class="text-yellow-400">6 JUN · 15:00 HS</span>
+                </div>
+
+                <div class="hud-panel p-3 flex items-center justify-between border-l-2 border-cyan-400 hud-enter" style="animation-delay:.05s">
+                    <div class="flex items-center">
+                        <svg class="w-6 h-6 text-gray-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+                        <div>
+                            <div class="text-white text-sm font-semibold">Despliegue el 6 de Junio</div>
+                            <div class="text-gray-400 text-xs">Turno: 15:00 a 18:00 HS</div>
+                        </div>
+                    </div>
+                    <div class="text-right flex-shrink-0">
+                        <div class="text-xs text-gray-500">XP</div>
+                        <div class="text-cyan-400 font-bold text-sm">2500</div>
+                    </div>
+                </div>
+
+                <div class="hud-panel p-3 flex items-center justify-between border-l-2 border-gray-600 cursor-pointer hover:bg-gray-800/60 transition hud-enter" style="animation-delay:.1s" onclick="window.open('https://goo.gl/maps/jjpGwjWRHE2iafXh8','_blank')">
+                    <div class="flex items-center">
+                        <svg class="w-6 h-6 text-gray-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        <div>
+                            <div class="text-white text-sm font-semibold">Ubicación: Escobar</div>
+                            <div class="text-cyan-400 text-xs">▶ CLICK PARA VER MAPA</div>
+                        </div>
+                    </div>
+                    <div class="text-right flex-shrink-0">
+                        <div class="text-xs text-gray-500">XP</div>
+                        <div class="text-cyan-400 font-bold text-sm">2500</div>
+                    </div>
+                </div>
+
+                <div class="hud-panel p-3 flex items-center justify-between border-l-2 border-yellow-500 mt-2 relative overflow-hidden hud-enter" style="animation-delay:.15s">
+                    <div class="absolute top-0 right-0 bg-yellow-500 text-black text-[10px] font-bold px-2 py-0.5">OBLIGATORIO</div>
+                    <div class="flex items-center mt-2">
+                        <svg class="w-6 h-6 text-yellow-500 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                        <div>
+                            <div class="text-white text-sm font-semibold">Seña de $5.000 (Mín. 8 jug)</div>
+                            <div class="text-gray-300 text-xs font-mono bg-black/50 px-1 rounded inline-block border border-gray-600 mt-1">ALIAS: cinto.bata.escudo</div>
+                        </div>
+                    </div>
+                </div>
+
+                <button onclick="openModal('reglas-modal')" class="text-xs text-gray-400 hover:text-white flex items-center p-2 bg-white/5 w-fit border border-gray-600/50 transition hud-enter" style="animation-delay:.2s">
+                    <span class="bg-white text-black px-1 mr-2 font-bold">R</span> VER REGLAS Y DETALLES
+                </button>
+
+                <!-- ── SEPARADOR MISIÓN SECUNDARIA ── -->
+                <div class="flex justify-between text-xs font-bold tracking-widest text-gray-500 border-b border-gray-700/50 pb-1 mt-3 hud-enter" style="animation-delay:.25s">
+                    <span>MISIÓN SECUNDARIA</span>
+                    <span class="text-orange-400">TODOS INVITADOS</span>
+                </div>
+
+                <!-- Card: Cena -->
+                <div class="hud-panel p-3 flex items-center justify-between border-l-2 border-orange-500 hud-enter" style="animation-delay:.3s">
+                    <div class="flex items-center">
+                        <svg class="w-6 h-6 text-orange-400 mr-3 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3 2v4a2 2 0 004 0V2M5 6v16M15 2c0 4-2 5-2 7v11M17 2v18"/>
+                        </svg>
+                        <div>
+                            <div class="text-white text-sm font-semibold">Cena de Cumpleaños</div>
+                            <div class="text-gray-400 text-xs">Post-paintball · Para todos</div>
+                        </div>
+                    </div>
+                    <div class="text-right flex-shrink-0">
+                        <div class="text-xs text-gray-500">FASE</div>
+                        <div class="text-orange-400 font-bold text-sm">18:00+</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- CENTRO con glitch -->
+            <div class="hidden lg:flex flex-col items-center justify-center h-full w-full pointer-events-none select-none">
+                <div class="text-7xl xl:text-8xl font-bold tracking-tighter text-transparent glitch"
+                     style="-webkit-text-stroke: 2px rgba(255,255,255,0.12)"
+                     data-text="CUMPLEAÑOS">CUMPLEAÑOS</div>
+                <div class="mt-5 text-center">
+                    <div class="text-2xl xl:text-3xl font-bold text-yellow-400 tracking-widest">GABRIEL CORNELIO</div>
+                    <div class="mt-1 text-[11px] text-gray-600 tracking-[0.4em] font-bold">AÑO 29 // OPERACIÓN PAINTBALL</div>
+                </div>
+            </div>
+
+            <!-- PANEL DERECHO -->
+            <div class="hidden md:block w-64 flex-shrink-0">
+                <div class="hud-panel p-4 w-full text-right border-r-2 border-yellow-500 hud-enter" style="animation-delay:.1s">
+                    <div class="text-xs text-gray-400 font-bold tracking-widest mb-1">OBJETIVO SECUNDARIO</div>
+                    <div class="text-white font-bold text-lg">PROBAR PUNTERÍA</div>
+                    <div class="text-xs text-gray-500 mb-2">Comprueba si estás listo para el campo.</div>
+                    <button onclick="openModal('minigame-modal')" class="bg-gray-700 hover:bg-gray-600 text-white text-xs font-bold py-1 px-3 w-full border border-gray-500 transition">
+                        INICIAR SIMULACIÓN
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- BOTTOM -->
+        <div class="w-full mt-auto flex flex-col lg:flex-row items-end justify-between gap-6">
+
+            <div class="flex flex-col w-full lg:w-auto hud-enter" style="animation-delay:.25s">
+                <div class="flex items-center mb-1">
+                    <svg class="w-6 h-6 text-cyan-400 mr-2" fill="currentColor" viewBox="0 0 20 20"><path fill-rule="evenodd" d="M11.3 1.046A1 1 0 0112 2v5h4a1 1 0 01.82 1.573l-7 10A1 1 0 018 18v-5H4a1 1 0 01-.82-1.573l7-10a1 1 0 011.12-.38z" clip-rule="evenodd"/></svg>
+                    <span class="text-xl text-white font-bold tracking-widest">CONFIRMAR ESTADO</span>
+                </div>
+                <button onclick="openModal('rsvp-modal')" class="start-btn w-full lg:w-72 h-24 flex flex-col items-center justify-center border border-cyan-300 relative overflow-hidden group">
+                    <div class="absolute inset-0 bg-white/20 transform -skew-x-12 -translate-x-full group-hover:translate-x-full transition-transform duration-700"></div>
+                    <span class="text-white text-3xl font-bold tracking-widest leading-none drop-shadow-md">ENVIAR</span>
+                    <span class="text-cyan-100 text-sm tracking-widest mt-1">REPORTE DE ASISTENCIA</span>
+                </button>
+            </div>
+
+            <div class="w-full lg:w-auto hud-enter" style="animation-delay:.3s">
+                <div class="text-xs text-gray-400 font-bold tracking-widest mb-2 pl-1 uppercase">Selecciona tu arsenal en el reporte</div>
+                <div class="grid grid-cols-3 gap-2 md:gap-4 h-32 md:h-40 w-full lg:w-[600px]">
+                    <div class="mode-card flex items-end">
+                        <div class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1583507119131-77884846618e?q=80&w=400&auto=format&fit=crop')] bg-cover bg-center opacity-40 mix-blend-luminosity"></div>
+                        <div class="mode-card-content text-center">
+                            <div class="text-white font-bold text-lg md:text-xl tracking-wider leading-none">PACK 100</div>
+                            <div class="text-cyan-400 text-xs md:text-sm font-bold mt-1">$20.000</div>
+                        </div>
+                    </div>
+                    <div class="mode-card flex items-end border-yellow-500/50">
+                        <div class="absolute top-0 right-0 bg-yellow-500 text-black text-[10px] font-bold px-2 z-20">REC.</div>
+                        <div class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1595590424283-b8f1784cb2c8?q=80&w=400&auto=format&fit=crop')] bg-cover bg-center opacity-50 mix-blend-luminosity"></div>
+                        <div class="mode-card-content text-center">
+                            <div class="text-yellow-400 font-bold text-lg md:text-xl tracking-wider leading-none">PACK 300</div>
+                            <div class="text-cyan-400 text-xs md:text-sm font-bold mt-1">$26.000</div>
+                        </div>
+                    </div>
+                    <div class="mode-card flex items-end">
+                        <div class="absolute inset-0 bg-[url('https://images.unsplash.com/photo-1611689342806-0863700ce7e4?q=80&w=400&auto=format&fit=crop')] bg-cover bg-center opacity-40 mix-blend-luminosity"></div>
+                        <div class="mode-card-content text-center">
+                            <div class="text-white font-bold text-lg md:text-xl tracking-wider leading-none">PACK 500</div>
+                            <div class="text-cyan-400 text-xs md:text-sm font-bold mt-1">$35.000</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+
+    <!-- ═══════════════════ MODALES ═══════════════════ -->
+
+    <!-- RSVP -->
+    <div id="rsvp-modal" class="modal">
+        <div class="hud-panel border-l-4 border-cyan-400 w-full max-w-xl p-6 md:p-8 m-4 relative modal-box">
+            <button onclick="closeModal('rsvp-modal')" class="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+            <h2 class="text-3xl text-white font-bold tracking-widest mb-1 uppercase">Reporte de Asistencia</h2>
+            <p class="text-gray-400 text-sm mb-6 border-b border-gray-700 pb-4">Confirma tu estado antes del 1 de Junio para asegurar armamento.</p>
+            <form id="rsvp-form" class="space-y-5">
+                <div>
+                    <label class="block text-xs font-bold text-cyan-400 tracking-widest mb-1">ID DE SOLDADO (NOMBRE)</label>
+                    <input type="text" id="name" required class="w-full px-4 py-2 bg-gray-900 border border-gray-600 focus:border-cyan-400 text-white outline-none transition" placeholder="Ej. Ghost, Soap, o tu nombre real">
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-cyan-400 tracking-widest mb-2">ESTADO DE DESPLIEGUE</label>
+                    <div class="grid grid-cols-2 gap-3">
+                        <label class="flex items-center p-3 border border-gray-600 bg-gray-900 cursor-pointer hover:bg-gray-800 transition">
+                            <input type="radio" name="attendance" value="yes" required class="w-4 h-4 text-cyan-500 bg-gray-800 border-gray-600" onchange="document.getElementById('opciones-combate').style.display='block'">
+                            <span class="ml-2 text-white font-bold text-sm">DESPLEGAR (Voy)</span>
+                        </label>
+                        <label class="flex items-center p-3 border border-gray-600 bg-gray-900 cursor-pointer hover:bg-gray-800 transition">
+                            <input type="radio" name="attendance" value="no" class="w-4 h-4 text-red-500 bg-gray-800 border-gray-600" onchange="document.getElementById('opciones-combate').style.display='none'">
+                            <span class="ml-2 text-gray-400 font-bold text-sm">M.I.A. (No voy)</span>
+                        </label>
+                    </div>
+                </div>
+                <div id="opciones-combate" style="display:none" class="space-y-5 p-4 border border-yellow-500/50 bg-yellow-900/10">
+                    <div>
+                        <label class="block text-xs font-bold text-yellow-500 tracking-widest mb-1">SELECCIÓN DE ARSENAL</label>
+                        <select id="pack" class="w-full px-4 py-2 bg-gray-900 border border-gray-600 focus:border-yellow-500 text-white outline-none">
+                            <option value="">Elegir armamento...</option>
+                            <option value="Pack 100">PACK 100 bolitas ($20.000)</option>
+                            <option value="Pack 300">PACK 300 bolitas ($26.000)</option>
+                            <option value="Pack 500">PACK 500 bolitas ($35.000)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="flex items-start p-3 bg-gray-900 border border-gray-600 cursor-pointer">
+                            <input type="checkbox" id="deposit" class="w-5 h-5 mt-0.5 text-yellow-500 bg-gray-800 border-gray-500">
+                            <div class="ml-3">
+                                <span class="text-white text-sm font-bold block">CONFIRMO TRANSFERENCIA</span>
+                                <span class="text-gray-400 text-xs">Ya envié la seña de $5.000 a <span class="text-white font-mono">cinto.bata.escudo</span></span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-bold text-cyan-400 tracking-widest mb-1">COMUNICACIÓN EXTRA (Opcional)</label>
+                    <textarea id="message" rows="2" class="w-full px-4 py-2 bg-gray-900 border border-gray-600 focus:border-cyan-400 text-white outline-none resize-none"></textarea>
+                </div>
+                <button type="submit" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-lg tracking-widest py-3 border border-cyan-400 transition active:scale-95">
+                    TRANSMITIR REPORTE
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- REGLAS -->
+    <div id="reglas-modal" class="modal">
+        <div class="hud-panel border-l-4 border-gray-400 w-full max-w-lg p-8 m-4 relative modal-box">
+            <button onclick="closeModal('reglas-modal')" class="absolute top-4 right-4 text-gray-400 hover:text-white transition">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+            <h2 class="text-2xl text-white font-bold tracking-widest mb-4 border-b border-gray-600 pb-2">REGLAMENTO DEL CAMPO</h2>
+            <ul class="space-y-3 text-gray-300 text-sm mb-6">
+                <li class="flex items-start"><span class="text-cyan-400 mr-2">▶</span> Edad mínima: 15 años. (Menores con adulto a cargo).</li>
+                <li class="flex items-start"><span class="text-cyan-400 mr-2">▶</span> NO se suspende por lluvia.</li>
+                <li class="flex items-start"><span class="text-cyan-400 mr-2">▶</span> Precios en EFECTIVO. (Tarjeta/MP en el predio +10%).</li>
+                <li class="flex items-start"><span class="text-cyan-400 mr-2">▶</span> Recargas en juego: 100 pellets $5.000 · 500 pellets $22.000.</li>
+                <li class="flex items-start"><span class="text-cyan-400 mr-2">▶</span> La seña no se devuelve si el soldado no se presenta.</li>
+            </ul>
+            <button onclick="closeModal('reglas-modal')" class="w-full bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 border border-gray-500 transition">CERRAR</button>
+        </div>
+    </div>
+
+    <!-- MINIJUEGO -->
+    <div id="minigame-modal" class="modal">
+        <div class="hud-panel border border-red-500 w-full max-w-2xl p-6 m-4 relative modal-box">
+            <button onclick="forceEndGame()" class="absolute top-4 right-4 text-gray-400 hover:text-white transition z-20">
+                <svg class="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"/></svg>
+            </button>
+            <div class="flex justify-between items-center mb-4">
+                <h2 class="text-2xl text-red-500 font-bold tracking-widest">CAMPO DE TIRO</h2>
+                <div class="text-white font-mono text-xl">00:<span id="time" class="text-yellow-400">10</span></div>
+            </div>
+            <div id="game-area" class="w-full h-64 bg-gray-900 border border-gray-700 relative overflow-hidden mb-4">
+                <div id="game-overlay" class="absolute inset-0 bg-black/80 flex flex-col items-center justify-center z-10">
+                    <p class="text-white text-sm mb-4 tracking-widest text-center px-4">DESTRUYE 5 BLANCOS EN 10 SEGUNDOS</p>
+                    <button id="start-game-btn" onclick="startGame()" class="bg-red-600 hover:bg-red-500 text-white font-bold py-2 px-8 border border-red-400 uppercase tracking-widest transition">INICIAR</button>
+                </div>
+            </div>
+            <div class="flex justify-between items-center">
+                <div class="text-gray-400 text-sm font-bold tracking-widest">BAJAS CONFIRMADAS: <span id="score" class="text-white text-lg">0</span> / 5</div>
+                <p id="game-result" class="text-sm font-bold tracking-widest hidden"></p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ALERTA -->
+    <div id="alert-modal" class="modal" style="z-index:200">
+        <div class="hud-panel border-l-4 w-full max-w-sm p-6 text-center shadow-2xl modal-box" id="alert-box">
+            <h3 id="alert-title" class="text-xl font-bold tracking-widest mb-2">MENSAJE</h3>
+            <p id="alert-message" class="text-gray-300 text-sm mb-6"></p>
+            <button onclick="closeModal('alert-modal')" class="bg-gray-700 hover:bg-gray-600 text-white font-bold py-2 px-6 border border-gray-500 w-full transition">ENTENDIDO</button>
+        </div>
+    </div>
+
+
+    <script>
+    // ══ BOOT SEQUENCE ══
+    const BOOT_LINES = [
+        { text: 'INICIANDO SISTEMA TÁCTICO...',       delay: 0 },
+        { text: 'PROTOCOLO DE CUMPLEAÑOS CARGADO',    delay: 380, ok: true },
+        { text: 'VERIFICANDO ARMAMENTO...',            delay: 760 },
+        { text: 'ESCOBAR: CAMPO CONFIRMADO',           delay: 1100, ok: true },
+        { text: 'CONECTANDO PELOTÓN...',               delay: 1450 },
+        { text: 'BIENVENIDO, SOLDADO.',                delay: 1900, hi: true },
+    ];
+    const bootLinesEl  = document.getElementById('boot-lines');
+    const bootBarFill  = document.getElementById('boot-bar-fill');
+
+    BOOT_LINES.forEach(({ text, delay, ok, hi }) => {
+        setTimeout(() => {
+            const d = document.createElement('div');
+            d.className = `boot-line${ok ? ' ok' : ''}${hi ? ' hi' : ''}`;
+            d.textContent = `> ${text}`;
+            bootLinesEl.appendChild(d);
+            requestAnimationFrame(() => requestAnimationFrame(() => d.classList.add('visible')));
+        }, delay);
+    });
+
+    setTimeout(() => { bootBarFill.style.width = '100%'; }, 80);
+
+    setTimeout(() => {
+        const bs = document.getElementById('boot-screen');
+        bs.classList.add('fade-out');
+        setTimeout(() => {
+            bs.style.display = 'none';
+            document.querySelectorAll('.hud-enter').forEach((el, i) => {
+                setTimeout(() => el.classList.add('visible'), i * 70);
+            });
+        }, 620);
+    }, 2600);
+
+
+    // ══ PARTICLES (rain) ══
+    (function () {
+        const canvas = document.getElementById('particles-canvas');
+        const ctx = canvas.getContext('2d');
+        let drops = [];
+
+        function resize() {
+            canvas.width  = window.innerWidth;
+            canvas.height = window.innerHeight;
+            drops = Array.from({ length: 55 }, () => ({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                speed: 0.4 + Math.random() * 1.4,
+                len: 8 + Math.random() * 22,
+                alpha: 0.08 + Math.random() * 0.35,
+            }));
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function tick() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.strokeStyle = '#22d3ee';
+            ctx.lineWidth = 1;
+            drops.forEach(d => {
+                ctx.globalAlpha = d.alpha;
+                ctx.beginPath();
+                ctx.moveTo(d.x, d.y);
+                ctx.lineTo(d.x, d.y + d.len);
+                ctx.stroke();
+                d.y += d.speed;
+                if (d.y > canvas.height) { d.y = -d.len; d.x = Math.random() * canvas.width; }
+            });
+            ctx.globalAlpha = 1;
+            requestAnimationFrame(tick);
+        }
+        tick();
+    })();
+
+
+    // ══ COUNTDOWN ══
+    const EVENT_DATE = new Date('2026-06-06T15:00:00-03:00');
+    function updateCountdown() {
+        const diff = EVENT_DATE - Date.now();
+        if (diff <= 0) {
+            document.getElementById('countdown-widget').innerHTML =
+                '<span class="text-yellow-400 font-bold tracking-widest text-sm animate-pulse">¡HOY ES EL DÍA!</span>';
+            ['cd-days-m','cd-hours-m','cd-mins-m','cd-secs-m'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) el.textContent = '00';
+            });
+            return;
+        }
+        const s    = Math.floor(diff / 1000);
+        const days  = String(Math.floor(s / 86400)).padStart(2, '0');
+        const hours = String(Math.floor((s % 86400) / 3600)).padStart(2, '0');
+        const mins  = String(Math.floor((s % 3600) / 60)).padStart(2, '0');
+        const secs  = String(s % 60).padStart(2, '0');
+
+        // Desktop (nav)
+        document.getElementById('cd-days').textContent  = days;
+        document.getElementById('cd-hours').textContent = hours;
+        document.getElementById('cd-mins').textContent  = mins;
+        document.getElementById('cd-secs').textContent  = secs;
+
+        // Mobile (hero)
+        document.getElementById('cd-days-m').textContent  = days;
+        document.getElementById('cd-hours-m').textContent = hours;
+        document.getElementById('cd-mins-m').textContent  = mins;
+        document.getElementById('cd-secs-m').textContent  = secs;
+    }
+    updateCountdown();
+    setInterval(updateCountdown, 1000);
+
+
+    // ══ MODALES ══
+    function openModal(id)  { document.getElementById(id).classList.add('active'); }
+    function closeModal(id) { document.getElementById(id).classList.remove('active'); }
+
+    document.addEventListener('keydown', e => {
+        if (e.key !== 'Escape') return;
+        document.querySelectorAll('.modal.active').forEach(m => {
+            if (m.id === 'minigame-modal') forceEndGame();
+            else m.classList.remove('active');
+        });
+    });
+
+
+    // ══ ALERTAS ══
+    function showNotification(title, message, isError = false) {
+        const box = document.getElementById('alert-box');
+        const titleEl = document.getElementById('alert-title');
+        titleEl.textContent = title;
+        titleEl.className = `text-xl font-bold tracking-widest mb-2 ${isError ? 'text-red-500' : 'text-cyan-400'}`;
+        box.style.borderLeftColor = isError ? '#ef4444' : '#22d3ee';
+        document.getElementById('alert-message').textContent = message;
+        openModal('alert-modal');
+    }
+
+
+    // ══ MINIJUEGO ══
+    const gameArea     = document.getElementById('game-area');
+    const gameOverlay  = document.getElementById('game-overlay');
+    const scoreDisplay = document.getElementById('score');
+    const timeDisplay  = document.getElementById('time');
+    const resultDisplay = document.getElementById('game-result');
+    const startBtn     = document.getElementById('start-game-btn');
+
+    const TARGET_SCORE = 5;
+    let gScore = 0, gTimeLeft = 10, gInterval = null, gPlaying = false, gTargets = [];
+
+    // Web Audio
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function _sound(freq, type, dur, vol) {
+        if (audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        osc.frequency.exponentialRampToValueAtTime(freq * 0.25, audioCtx.currentTime + dur);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain); gain.connect(audioCtx.destination);
+        osc.start(); osc.stop(audioCtx.currentTime + dur);
+    }
+    const playShot = () => _sound(140, 'square', 0.1, 0.25);
+    const playHit  = () => { _sound(600, 'sine', 0.05, 0.2); setTimeout(() => _sound(900, 'sine', 0.05, 0.15), 55); };
+    const playMiss = () => _sound(90, 'sawtooth', 0.18, 0.2);
+
+    function clearTargets() {
+        gTargets.forEach(t => { clearTimeout(t._tid); t.remove(); });
+        gTargets = [];
+    }
+
+    function hitFlash(x, y) {
+        const el = document.createElement('div');
+        el.className = 'hit-flash';
+        el.style.left = x + 'px';
+        el.style.top  = y + 'px';
+        gameArea.appendChild(el);
+        el.addEventListener('animationend', () => el.remove());
+    }
+
+    function createTarget() {
+        if (!gPlaying) return;
+        const t = document.createElement('div');
+        t.classList.add('target');
+        t.style.left = Math.floor(Math.random() * (gameArea.clientWidth  - 44)) + 'px';
+        t.style.top  = Math.floor(Math.random() * (gameArea.clientHeight - 44)) + 'px';
+
+        function onHit(e) {
+            if (!gPlaying) return;
+            e.stopPropagation();
+            const r  = gameArea.getBoundingClientRect();
+            const cx = (e.clientX ?? e.touches?.[0]?.clientX ?? 0) - r.left;
+            const cy = (e.clientY ?? e.touches?.[0]?.clientY ?? 0) - r.top;
+            hitFlash(cx, cy);
+            playHit();
+            clearTimeout(t._tid);
+            t.remove();
+            gTargets = gTargets.filter(x => x !== t);
+            gScore++;
+            scoreDisplay.textContent = gScore;
+            if (gScore >= TARGET_SCORE) endGame(true);
+            else createTarget();
+        }
+
+        t.addEventListener('mousedown', onHit);
+        t.addEventListener('touchstart', onHit, { passive: true });
+
+        t._tid = setTimeout(() => {
+            if (gPlaying && gameArea.contains(t)) {
+                t.remove();
+                gTargets = gTargets.filter(x => x !== t);
+                createTarget();
+            }
+        }, 1200);
+
+        gTargets.push(t);
+        gameArea.appendChild(t);
+    }
+
+    function startGame() {
+        if (gPlaying) return;
+        gScore = 0; gTimeLeft = 10;
+        scoreDisplay.textContent = 0;
+        timeDisplay.textContent = '10';
+        resultDisplay.classList.add('hidden');
+        gameOverlay.style.display = 'none';
+        clearTargets();
+        gPlaying = true;
+
+        gInterval = setInterval(() => {
+            gTimeLeft--;
+            timeDisplay.textContent = String(gTimeLeft).padStart(2, '0');
+            if (gTimeLeft <= 0) endGame(false);
+        }, 1000);
+
+        createTarget();
+    }
+
+    function endGame(win, forced = false) {
+        gPlaying = false;
+        clearInterval(gInterval);
+        clearTargets();
+        startBtn.textContent = 'REINTENTAR';
+        gameOverlay.style.display = 'flex';
+
+        if (forced) { resultDisplay.classList.add('hidden'); return; }
+
+        resultDisplay.classList.remove('hidden');
+        if (win) {
+            resultDisplay.textContent = 'MISIÓN SUPERADA';
+            resultDisplay.className = 'text-sm font-bold tracking-widest text-cyan-400';
+            confetti({ particleCount: 100, spread: 70, origin: { y: 0.6 }, colors: ['#22d3ee', '#eab308'], zIndex: 1000 });
+        } else {
+            resultDisplay.textContent = 'M.I.A. — MISIÓN FALLIDA';
+            resultDisplay.className = 'text-sm font-bold tracking-widest text-red-500';
+            playMiss();
+        }
+    }
+
+    function forceEndGame() {
+        endGame(false, true);
+        closeModal('minigame-modal');
+    }
+
+    gameArea.addEventListener('mousedown', e => {
+        if (gPlaying && e.target === gameArea) {
+            playShot();
+            gameArea.style.borderColor = '#ef4444';
+            setTimeout(() => gameArea.style.borderColor = '#374151', 150);
+        }
+    });
+
+
+    // ══ RSVP ══
+    const GOOGLE_FORMS_URL = "https://docs.google.com/forms/d/e/1FAIpQLSdHvKDo49dojcWDvUlDfo9R20Ys_OR1nlHbnCdvfuhP6pR9Ww/formResponse";
+    const ENTRY_NAME       = "entry.434075378";
+    const ENTRY_ATTENDANCE = "entry.1430797542";
+    const ENTRY_PACK       = "entry.1258623348";
+    const ENTRY_DEPOSIT    = "entry.770129019";
+    const ENTRY_MESSAGE    = "entry.1788636765";
+
+    const rsvpForm  = document.getElementById('rsvp-form');
+    const submitBtn = rsvpForm.querySelector('button[type="submit"]');
+
+    rsvpForm.addEventListener('submit', e => {
+        e.preventDefault();
+        const name       = document.getElementById('name').value;
+        const attendance = document.querySelector('input[name="attendance"]:checked').value;
+        const pack       = document.getElementById('pack').value;
+        const deposit    = document.getElementById('deposit').checked ? 'Yes' : 'No';
+        const message    = document.getElementById('message').value;
+
+        if (attendance === 'yes' && !pack) {
+            showNotification('ERROR TÁCTICO', 'Soldado, seleccione un arsenal (Pack) para continuar.', true);
+            return;
+        }
+
+        const origText = submitBtn.innerText;
+        submitBtn.innerText = 'TRANSMITIENDO...';
+        submitBtn.disabled = true;
+
+        // Map internal values to exact Google Form option strings
+        const formAttendance = attendance === 'yes' ? 'Yes' : 'NO';
+
+        const fd = new FormData();
+        fd.append(ENTRY_NAME, name);
+        fd.append(ENTRY_ATTENDANCE, formAttendance);
+        if (attendance === 'yes') { fd.append(ENTRY_PACK, pack); fd.append(ENTRY_DEPOSIT, deposit); }
+        fd.append(ENTRY_MESSAGE, message);
+
+        function onSuccess() {
+            submitBtn.innerText = origText;
+            submitBtn.disabled = false;
+            closeModal('rsvp-modal');
+            if (attendance === 'yes') {
+                showNotification('REPORTE CONFIRMADO', `Operador ${name} registrado en el pelotón.`);
+                confetti({ particleCount: 150, spread: 100, origin: { y: 0.5 }, zIndex: 1000, colors: ['#22d3ee', '#ffffff', '#eab308'] });
+            } else {
+                showNotification('BAJA REGISTRADA', `Entendido. Operador ${name} fuera de combate.`, true);
+            }
+            rsvpForm.reset();
+            document.getElementById('opciones-combate').style.display = 'none';
+        }
+
+        if (GOOGLE_FORMS_URL.includes('TU_ID')) {
+            setTimeout(onSuccess, 700);
+        } else {
+            fetch(GOOGLE_FORMS_URL, { method: 'POST', mode: 'no-cors', body: fd })
+                .then(onSuccess)
+                .catch(() => {
+                    showNotification('ERROR DE COMUNICACIÓN', 'Interferencia en la señal. Reintente.', true);
+                    submitBtn.innerText = origText;
+                    submitBtn.disabled = false;
+                });
+        }
+    });
+    </script>
+</body>
+</html>
